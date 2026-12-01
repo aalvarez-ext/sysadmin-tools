@@ -7,7 +7,6 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238dff3a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2l8.5 5v10L12 22l-8.5-5V7z'/%3E%3Cpath d='M8 9.5h8l-3-3M16 14.5H8l3 3'/%3E%3C/svg%3E">
 <style>
 :root {
-  /* Tema "Unidad 01" (el mismo esquema de Windows Terminal) */
   --bg: #1a1025; --bg2: #21152f; --bg3: #2b1c3d; --fg: #d7cbe8; --muted: #8f7cae; --border: #3a2754;
   --accent: #a35cff; --accent2: #3ee8c4; --accentbg: #4a2d6e; --neon: #8dff3a;
   --add-bg: rgba(141,255,58,.10); --add-strong: rgba(141,255,58,.34); --add-fg: #8dff3a;
@@ -259,21 +258,48 @@ tr:hover .act, tr.cur .act { opacity: 1; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 #toast.err { border-color: var(--del-fg); box-shadow: 0 0 24px rgba(255,79,109,.35); color: var(--del-fg); }
 #toast button { display: inline-flex; align-items: center; gap: 5px; color: var(--neon); border-color: var(--neon); }
+
+/* ayuda */
+button.help { background: transparent; border: 0; padding: 0; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); border-radius: 50%; flex: none; box-shadow: none; }
+button.help:hover:not(:disabled) { background: transparent; color: var(--accent2); box-shadow: 0 0 10px rgba(62,232,196,.45); border: 0; }
+button.help[aria-expanded="true"] { color: var(--accent2); box-shadow: 0 0 10px rgba(62,232,196,.45); }
+button.help .ic { width: 16px; height: 16px; margin: 0; }
+.exbox { display: inline-flex; align-items: center; gap: 2px; }
+.sidehead { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 0 10px; text-transform: uppercase; letter-spacing: .12em; font-size: 11px; color: var(--muted); }
+#dlg header button.help { margin-right: 2px; }
+#pop { position: fixed; z-index: 70; width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; background: var(--bg2); border: 1px solid var(--accent2); box-shadow: 0 0 28px rgba(62,232,196,.28); font-size: 12.5px; line-height: 1.55;
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+#pop[hidden] { display: none; }
+#pop .ptitle { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--accent2); text-transform: uppercase; letter-spacing: .1em; font-weight: 700; font-size: 11.5px; }
+#pop .ptitle .ic { width: 15px; height: 15px; }
+#pop .pclose { margin-left: auto; background: transparent; border: 0; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 4px; box-shadow: none; }
+#pop .pclose:hover { color: var(--fg); background: transparent; box-shadow: none; border: 0; }
+#pop .pbody { padding: 10px 14px 12px; }
+#pop p { margin: 6px 0; } #pop ul, #pop ol { margin: 6px 0; padding-left: 18px; } #pop li { margin: 3px 0; }
+#pop code { background: rgba(0,0,0,.3); border: 1px solid var(--border); padding: 0 4px; border-radius: 3px; color: var(--neon); font-size: 12px; }
+:root[data-theme="light"] #pop code { background: var(--bg3); color: var(--accent); }
+#pop .muted { color: var(--muted); }
+#pop .k-del { color: var(--del-fg); } #pop .k-add { color: var(--add-fg); } #pop .k-mod { color: var(--mod-fg); }
+#pop table.legend { border-collapse: collapse; width: 100%; margin: 4px 0 8px; }
+#pop table.legend td { padding: 3px 6px 3px 0; vertical-align: middle; } #pop table.legend td:first-child { width: 28px; }
+.mtxt small { text-transform: none; letter-spacing: .04em; }
 </style>
 </head>
 <body>
 <div id="top">
-  <span class="brand"><span class="logo" data-ic="logo"></span>DIRDIFF<small>// UNIDAD 01</small></span>
+  <span class="brand"><span class="logo" data-ic="logo"></span>DIRDIFF</span>
   <div class="pathbox"><label>A</label><input type="text" id="pa" placeholder="Directorio, archivo o usuario@host:/ruta" spellcheck="false"><button data-pick="pa" title="Examinar" aria-label="Examinar A" data-ic="folderOpen"></button></div>
-  <div class="pathbox"><label>B</label><input type="text" id="pb" placeholder="Directorio, archivo o usuario@host:/ruta" spellcheck="false"><button data-pick="pb" title="Examinar" aria-label="Examinar B" data-ic="folderOpen"></button></div>
-  <input type="text" id="excl" placeholder="Excluir: *.log, .git" spellcheck="false" title="Patrones glob separados por coma">
+  <div class="pathbox"><label>B</label><input type="text" id="pb" placeholder="Directorio, archivo o usuario@host:/ruta" spellcheck="false"><button data-pick="pb" title="Examinar" aria-label="Examinar B" data-ic="folderOpen"></button><button class="help" data-help="paths" aria-label="Ayuda: rutas A y B" data-ic="help"></button></div>
+  <span class="exbox"><input type="text" id="excl" placeholder="Excluir: *.log, .git" spellcheck="false" title="Patrones glob separados por coma"><button class="help" data-help="excl" aria-label="Ayuda: excluir" data-ic="help"></button></span>
   <button class="primary" id="go"><span data-ic="scan"></span>Comparar</button>
   <button id="swap" title="Intercambiar A y B" aria-label="Intercambiar" data-ic="swap"></button>
   <button id="theme" title="Cambiar tema" aria-label="Tema" data-ic="theme"></button>
+  <button class="help" data-help="general" aria-label="Ayuda general" data-ic="help"></button>
 </div>
 <div id="warn"></div>
 <div id="main">
   <aside id="side" class="hud">
+    <div class="sidehead"><span>Archivos</span><button class="help" data-help="status" aria-label="Ayuda: estados y filtros" data-ic="help"></button></div>
     <div id="filters"></div>
     <input type="text" id="search" placeholder="Filtrar archivos…" spellcheck="false">
     <div id="tree"><div class="empty-msg">Elige dos rutas y pulsa <b>Comparar</b>.</div></div>
@@ -290,6 +316,7 @@ tr:hover .act, tr.cur .act { opacity: 1; }
       <span class="seg" id="viewseg">
         <button data-view="split" class="on">Lado a lado</button><button data-view="unified">Unificado</button>
       </span>
+      <button class="help" data-help="panel" aria-label="Ayuda: barra del archivo" data-ic="help"></button>
     </div>
     <div id="pbody"></div>
   </section>
@@ -298,15 +325,16 @@ tr:hover .act, tr.cur .act { opacity: 1; }
 <footer id="foot">
   <span class="sys"><i class="led l-onlyB pulse"></i>SISTEMA EN LÍNEA</span>
   <span id="fpaths" class="fpaths"></span>
-  <span id="fmode"></span>
+  <span id="fmode"></span><button class="help" data-help="footer" aria-label="Ayuda: modos" data-ic="help"></button>
   <span id="fcount"></span>
   <span class="keys"><kbd>j</kbd><kbd>k</kbd> archivos <kbd>n</kbd><kbd>p</kbd> cambios</span>
 </footer>
 
 <div id="toast" role="status"></div>
+<div id="pop" role="dialog" aria-live="polite" hidden></div>
 
 <div id="modal"><div id="dlg">
-  <header><button id="dup" title="Subir un nivel" aria-label="Subir" data-ic="up"></button><input type="text" id="dpath" spellcheck="false"></header>
+  <header><button class="help" data-help="picker" aria-label="Ayuda: explorador" data-ic="help"></button><button id="dup" title="Subir un nivel" aria-label="Subir" data-ic="up"></button><input type="text" id="dpath" spellcheck="false"></header>
   <div id="dlist"></div>
   <footer><button id="dcancel">Cancelar</button><button class="primary" id="dok">Usar esta carpeta</button></footer>
 </div></div>
@@ -336,6 +364,7 @@ const ICON = {
   arrowR: ic('<path d="M5 12h14M13 6l6 6-6 6"/>'), arrowL: ic('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
   lock: ic('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   save: ic('<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>'),
+  help: ic('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1.1.9-1.1 1.7M12 17h.01"/>'),
   undo: ic('<path d="M4 9h11a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/>'),
 };
 document.querySelectorAll("[data-ic]").forEach((el) => el.insertAdjacentHTML("afterbegin", ICON[el.dataset.ic]));
@@ -362,9 +391,9 @@ const S = {
 (function () {
   const root = document.documentElement;
   try { if (localStorage.getItem("dd-theme") === "light") root.dataset.theme = "light"; } catch (e) {}
-  $("theme").title = "Cambiar tema (Unidad 01 / claro)";
+  $("theme").title = "Cambiar entre tema oscuro y claro";
   $("theme").onclick = () => {
-    const n = root.dataset.theme === "light" ? "unidad" : "light";
+    const n = root.dataset.theme === "light" ? "dark" : "light";
     root.dataset.theme = n; try { localStorage.setItem("dd-theme", n); } catch (e) {}
   };
 })();
@@ -814,13 +843,92 @@ api("config").then((c) => {
   if (S.selected) { updateEditButtons(S.selected); if (S.diff && !editing) renderDiff(); }
 }).catch(() => {});
 
+/* ---------- ayuda ---------- */
+const HELP = {
+  general: { t: "Cómo usar dirdiff", h: () => `
+    <ol>
+      <li>Escribe las rutas <b>A</b> y <b>B</b> (carpetas o archivos, locales o de un servidor) y pulsa <b>Comparar</b>.</li>
+      <li>A la izquierda aparecen los archivos con diferencias. Haz clic en uno para verlo <b>lado a lado</b>.</li>
+      <li>Usa <kbd>j</kbd>/<kbd>k</kbd> para cambiar de archivo y <kbd>n</kbd>/<kbd>p</kbd> para saltar entre cambios.</li>
+      <li>Los <span class="k-del">rojos</span> están solo en A, los <span class="k-add">verdes</span> solo en B y los <span class="k-mod">ámbar</span> difieren.</li>
+    </ol>
+    <p class="muted">Cada sección tiene su propio icono <b>?</b> con más detalle.</p>` },
+  paths: { t: "Rutas A y B", h: () => `
+    <p>Cada campo acepta:</p>
+    <ul>
+      <li><b>Ruta local:</b> <code>/home/usuario/carpeta</code></li>
+      <li><b>Servidor por SSH:</b> <code>usuario@host:/etc/httpd</code></li>
+    </ul>
+    <p>Ambos lados deben ser del mismo tipo: dos carpetas o dos archivos. Puedes mezclar local y remoto.</p>
+    <p>El botón de carpeta abre un explorador. <b>⇄</b> intercambia A y B. Pulsa <kbd>Enter</kbd> en un campo para comparar.</p>
+    <p class="muted">SSH necesita llave o ssh-agent (no puede pedir contraseña de login) y haber aceptado la huella del servidor una vez con <code>ssh host</code>.</p>` },
+  excl: { t: "Excluir archivos", h: () => `
+    <p>Patrones separados por coma. Se aplican al <b>nombre</b> o a la <b>ruta relativa</b>.</p>
+    <ul><li><code>*.log</code> todos los logs</li><li><code>.git, node_modules</code> carpetas completas</li><li><code>certif-ssl</code> una carpeta concreta</li></ul>
+    <p class="muted">Una carpeta excluida no se recorre, así que ahorra tiempo en servidores remotos.</p>` },
+  status: { t: "Estados y filtros", h: () => `
+    <table class="legend">
+      <tr><td><span class="badge b-diff">${ICON.st_diff}</span></td><td><b>Modificado</b>: existe en ambos lados y su contenido difiere</td></tr>
+      <tr><td><span class="badge b-onlyA">${ICON.st_onlyA}</span></td><td><b>Solo en A</b></td></tr>
+      <tr><td><span class="badge b-onlyB">${ICON.st_onlyB}</span></td><td><b>Solo en B</b></td></tr>
+      <tr><td><span class="badge b-same">${ICON.st_same}</span></td><td><b>Igual</b></td></tr>
+      <tr><td><span class="badge b-error">${ICON.st_error}</span></td><td><b>Error</b>: no se pudo leer (permisos). En servidores usa <code>-sudo</code></td></tr>
+    </table>
+    <p>Los botones de arriba filtran por estado y el cuadro de texto por nombre. El número junto a cada carpeta es la cantidad de archivos con diferencias que contiene.</p>` },
+  panel: { t: "Barra del archivo", h: () => `
+    <ul>
+      <li><b>↑ ↓</b> saltan entre los bloques de cambios.</li>
+      <li><b>Lado a lado / Unificado</b> cambia la vista. Las zonas sin cambios están plegadas: haz clic para mostrarlas.</li>
+      <li><b>A→B / B→A</b> copian el archivo completo de un lado al otro.</li>
+      <li><b>Editar A / B</b> abre un editor de texto (<kbd>Ctrl</kbd>+<kbd>S</kbd> guarda, <kbd>Esc</kbd> cancela).</li>
+      <li>En cada bloque, <b>← A</b> y <b>B →</b> aplican <i>solo ese bloque</i> hacia A o hacia B.</li>
+    </ul>
+    <p class="muted">Copiar, editar y aplicar requieren iniciar con <code>-edit</code> y rutas locales. Antes de escribir se guarda un respaldo y el aviso ofrece <b>Deshacer</b>.</p>` },
+  footer: { t: "Modos de la aplicación", h: () => `
+    <ul>
+      <li><b>${S.edit ? "EDICIÓN ACTIVA" : "SOLO LECTURA"}</b>: ${S.edit ? "puedes aplicar bloques, copiar y editar archivos locales." : "no se modifica ningún archivo. Inicia con <code>-edit</code> para habilitar la edición."}</li>
+      <li><b>SUDO REMOTO</b>${S.sudo ? " (activo)" : ""}: con <code>-sudo</code> los servidores se leen como root; la contraseña se pide en la terminal, nunca aquí.</li>
+    </ul>
+    <p>El contador resume el resultado: <span class="k-del">−solo A</span> <span class="k-mod">Δmodificados</span> <span class="k-add">+solo B</span> =iguales.</p>` },
+  picker: { t: "Explorador de rutas", h: () => `
+    <ul>
+      <li>Haz clic en una carpeta para entrar y <b>↑</b> para subir.</li>
+      <li>Escribe una ruta arriba y pulsa <kbd>Enter</kbd> para ir directo.</li>
+      <li><b>Usar esta carpeta</b> elige la carpeta actual. Para elegir un archivo, haz doble clic sobre él.</li>
+      <li>Para explorar un servidor escribe <code>usuario@host:</code> y pulsa <kbd>Enter</kbd>.</li>
+    </ul>` },
+};
+
+let helpBtn = null;
+function closeHelp() { const pop = $("pop"); pop.hidden = true; if (helpBtn) helpBtn.setAttribute("aria-expanded", "false"); helpBtn = null; }
+function openHelp(btn) {
+  const d = HELP[btn.dataset.help]; if (!d) return;
+  if (helpBtn === btn) { closeHelp(); return; }
+  closeHelp();
+  const pop = $("pop");
+  pop.innerHTML = `<div class="ptitle">${ICON.help}${esc(d.t)}<button class="pclose" aria-label="Cerrar">×</button></div><div class="pbody">${d.h()}</div>`;
+  pop.hidden = false; helpBtn = btn; btn.setAttribute("aria-expanded", "true");
+  const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  let left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
+  let top = r.bottom + 8;
+  if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 8);
+  pop.style.left = left + "px"; pop.style.top = top + "px";
+  pop.querySelector(".pclose").onclick = closeHelp;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".help");
+  if (b) { e.stopPropagation(); openHelp(b); }
+  else if (!e.target.closest("#pop")) closeHelp();
+}, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && helpBtn) { closeHelp(); e.stopPropagation(); } }, true);
+
 /* ---------- pie HUD ---------- */
 function setFoot() {
   const c = S.result ? S.result.counts : {};
   $("fpaths").textContent = S.result ? `${S.a}  ⟷  ${S.b}` : "";
   $("fcount").innerHTML = S.result ? `<span class="fa">−${c.onlyA || 0}</span> <span class="fm">Δ${c.diff || 0}</span> <span class="fb">+${c.onlyB || 0}</span> <span class="fs">=${c.same || 0}</span>` : "";
 }
-$("pbody").innerHTML = emptyHTML("Esperando objetivo<br><small>j / k archivo · n / p cambio</small>");
+$("pbody").innerHTML = emptyHTML("Elige dos rutas y pulsa Comparar<br><small>Pulsa el icono ? para ver cómo usar la aplicación</small>");
 
 /* ---------- arranque ---------- */
 if (qs.get("a")) $("pa").value = qs.get("a");

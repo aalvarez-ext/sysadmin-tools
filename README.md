@@ -5,7 +5,7 @@ Herramientas y configuración personal para el trabajo de sysadmin.
 | Carpeta | Contenido |
 |---|---|
 | [`dirdiff/`](dirdiff/) | Comparador de directorios/archivos con interfaz web lado a lado y edición (Go) |
-| [`terminal/`](terminal/) | Kit de terminal: `instalar.sh`, guía PDF, dotfiles (bash, tmux, kitty, alacritty) y esquema **Unidad 01** de Windows Terminal |
+| [`terminal/`](terminal/) | Kit de terminal: `instalar.sh`, guía PDF, dotfiles (bash, tmux, kitty, alacritty) y esquema de colores de Windows Terminal |
 | [`grafana/`](grafana/) | Scripts de monitoreo y alertas de Grafana (Python/Bash) |
 
 ## Terminal
@@ -19,7 +19,7 @@ mkdir -p ~/.config/kitty && cp terminal/dotfiles/kitty.conf ~/.config/kitty/
 Windows Terminal: copia el objeto de `terminal/windows-terminal/unidad-01.json` (`schemes` y
 `profiles.defaults`) dentro de tu `settings.json`. Fuente: JetBrainsMono NFM.
 
-Paleta Unidad 01: fondo `#1a1025`, texto `#d7cbe8`, verde `#8dff3a`, púrpura `#a35cff`,
+Paleta (usada también por dirdiff): fondo `#1a1025`, texto `#d7cbe8`, verde `#8dff3a`, púrpura `#a35cff`,
 cian `#3ee8c4`, ámbar `#ffb000`, rojo `#ff4f6d`.
 
 ## Reglas del repo

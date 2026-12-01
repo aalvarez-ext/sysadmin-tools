@@ -1,7 +1,7 @@
 # dirdiff
 
 Compara archivos o directorios con una interfaz web local lado a lado (estilo GitHub), en un solo
-ejecutable de Go sin dependencias. Tema "Unidad 01" (neón sobre morado oscuro).
+ejecutable de Go sin dependencias. Tema oscuro neón (con variante clara) e iconos de ayuda `?` en cada sección.
 
 ```bash
 make build                    # o: make dist  (linux, windows, macOS)
