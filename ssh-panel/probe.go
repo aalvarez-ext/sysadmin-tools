@@ -1,7 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"net"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -35,4 +38,29 @@ func ProbeAll(servers []Server, timeout time.Duration) []Estado {
 	}
 	wg.Wait()
 	return res
+}
+
+func statusPath() string { return filepath.Join(cacheDir(), "status.json") }
+
+func clave(s Server) string { return s.Host + ":" + s.Port }
+
+// LoadStatus devuelve el último estado conocido (de la sonda anterior), para
+// pintar la lista al instante mientras se refresca en segundo plano.
+func LoadStatus() map[string]Estado {
+	m := map[string]Estado{}
+	if b, err := os.ReadFile(statusPath()); err == nil {
+		json.Unmarshal(b, &m)
+	}
+	return m
+}
+
+func SaveStatus(servers []Server, est []Estado) {
+	m := map[string]Estado{}
+	for i, s := range servers {
+		m[clave(s)] = est[i]
+	}
+	os.MkdirAll(cacheDir(), 0o700)
+	if b, err := json.Marshal(m); err == nil {
+		os.WriteFile(statusPath(), b, 0o600)
+	}
 }

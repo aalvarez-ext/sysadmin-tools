@@ -57,6 +57,8 @@ func estadoCorto(e *Estado) string {
 		return cDim + "·····" + cR
 	case !e.Up:
 		return cRoj + "○ ---" + cR
+	case e.MS < 0:
+		return cDim + "·····" + cR
 	}
 	return fmt.Sprintf("%s● %s%dms%s", cVer, cDim, e.MS, cR)
 }
@@ -86,7 +88,19 @@ func listFilas(probe bool) {
 		for i, g := range grupos {
 			reps[i] = g.Rep
 		}
-		est = ProbeAll(reps, 1500*time.Millisecond)
+		est = ProbeAll(reps, 700*time.Millisecond)
+		SaveStatus(reps, est)
+	} else if cache := LoadStatus(); len(cache) > 0 {
+		// sin sonda: último estado conocido, al instante
+		est = make([]Estado, len(grupos))
+		for i, g := range grupos {
+			e, ok := cache[clave(g.Rep)]
+			if !ok {
+				e = Estado{Up: true, MS: -1}
+			}
+			est[i] = e
+		}
+		probe = true
 	}
 	for i, g := range grupos {
 		s := g.Rep
@@ -182,7 +196,7 @@ func preview(name string) {
 	} else {
 		linea("USO", cDim+"sin conexiones registradas"+cR)
 	}
-	e := Probe(s, 1500*time.Millisecond)
+	e := Probe(s, 700*time.Millisecond)
 	if !e.Up {
 		linea("ESTADO", fmt.Sprintf("%s%s○ SIN RESPUESTA%s %s(puerto %s)%s", cRoj, cB, cR, cDim, s.Port, cR))
 	} else {
