@@ -9,3 +9,4 @@ __pycache__/
 *.key
 id_*
 *.log
+ssh-panel/s-go
