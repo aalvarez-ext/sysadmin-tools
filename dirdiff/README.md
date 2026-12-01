@@ -17,14 +17,37 @@ make build                    # o: make dist  (linux, windows, macOS)
 | `-x '*.log'` | Excluye patrones glob (repetible) |
 | `-local` | Escucha solo en 127.0.0.1 (por defecto escucha en todas las interfaces, accesible por la IP de la máquina) |
 | `-listen IP` / `-port N` | Dirección y puerto |
+| `-sudo` | En rutas remotas (SSH) lee con `sudo`, para archivos `root:root`; pide la contraseña **en la terminal** (una vez por servidor) |
 | `-edit` | Habilita escritura: aplicar bloques, copiar archivos, editor integrado y deshacer |
 | `-no-open` | No abre el navegador |
 | `-text -d -s` | Modo terminal; `-d` diff línea a línea, `-s` muestra iguales |
+
+## Comparar por SSH
+
+Cualquier lado puede ser un servidor, con sintaxis scp: `[usuario@]host:/ruta` (local↔remoto o remoto↔remoto).
+
+```bash
+./dirdiff -x certif-ssl usuario@srv1:/etc/httpd usuario@srv2:/etc/httpd
+./dirdiff -sudo srv1:/etc/httpd ~/Documents/httpd-copia
+```
+
+- Usa el `ssh` del sistema, así que respeta `~/.ssh/config`, llaves, `ssh-agent` y `ProxyJump`.
+  Funciona sin contraseña interactiva (`BatchMode`): hace falta llave o agente, y haber aceptado
+  la huella del servidor una vez con `ssh host`.
+- Requiere en el servidor `find` y `sha256sum` de GNU (cualquier Linux actual). No instala nada.
+- Es eficiente: lista todo en una sola pasada, comprime la conexión (ControlMaster) y solo calcula
+  hash de los archivos que existen en ambos lados con el mismo tamaño.
+- Los archivos que tu usuario no puede leer salen como **error**; con `-sudo` se leen como root.
+- Para rutas con `:` que no son remotas, usa `./dir:con:dos-puntos`.
+- La edición (`-edit`) no está disponible con rutas remotas (por ahora solo lectura).
 
 ## Seguridad
 
 - Cada sesión usa un token aleatorio en la URL; las peticiones sin él se rechazan.
 - La cabecera Host se valida (solo IPs literales, localhost y el nombre del equipo).
+- Con SSH, quien tenga la URL puede leer de **cualquier servidor al que tus llaves den acceso**;
+  usa `-local` salvo que necesites compartirlo.
+- La contraseña de `-sudo` solo se pide en la terminal, vive en memoria y viaja por SSH a `sudo -S`.
 - Va por HTTP sin cifrar: en redes compartidas usa `-local`.
 - La edición (`-edit`) solo escribe dentro de los directorios comparados, rechaza `..` y enlaces
   simbólicos que salgan, y detecta si el archivo cambió en disco. Antes de escribir guarda un respaldo

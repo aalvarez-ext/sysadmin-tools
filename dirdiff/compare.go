@@ -1,21 +1,12 @@
 package main
 
 import (
-	"crypto/sha256"
 	"fmt"
-	"io"
-	"io/fs"
-	"os"
+	"path"
 	"path/filepath"
 	"sort"
+	"sync"
 )
-
-// entry describe un archivo o enlace dentro de un directorio.
-type entry struct {
-	path string // ruta absoluta
-	mode fs.FileMode
-	size int64
-}
 
 // Item es el resultado de comparar una ruta relativa en ambos lados.
 type Item struct {
@@ -31,38 +22,63 @@ type Result struct {
 	Items    []Item         `json:"items"`
 	Warnings []string       `json:"warnings"`
 	FileMode bool           `json:"fileMode"` // true si se compararon dos archivos sueltos
+	Remote   bool           `json:"remote"`   // alguno de los lados está en un servidor
 	Counts   map[string]int `json:"counts"`
 }
 
-// Compare compara dos directorios (o dos archivos) y devuelve el resultado.
+// Compare compara dos directorios (o dos archivos), locales o remotos por SSH.
 func Compare(a, b string, excludes []string) (*Result, error) {
-	sa, err := os.Stat(a)
+	sa, sb := ParseSide(a), ParseSide(b)
+	dirA, sizeA, err := sa.Stat()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("A: %w", err)
 	}
-	sb, err := os.Stat(b)
+	dirB, sizeB, err := sb.Stat()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("B: %w", err)
 	}
-	res := &Result{Warnings: []string{}, Counts: map[string]int{}}
+	res := &Result{Warnings: []string{}, Counts: map[string]int{}, Remote: sa.Remote() || sb.Remote()}
 
-	if !sa.IsDir() && !sb.IsDir() {
+	var ma, mb map[string]entry
+	switch {
+	case !dirA && !dirB:
 		res.FileMode = true
-		it := Item{Path: filepath.Base(a), SizeA: sa.Size(), SizeB: sb.Size()}
-		if filepath.Base(a) != filepath.Base(b) {
-			it.Path = filepath.Base(a) + " ↔ " + filepath.Base(b)
-		}
-		classify(&it, entry{a, sa.Mode(), sa.Size()}, entry{b, sb.Mode(), sb.Size()})
-		res.Items = []Item{it}
-		res.Counts[it.Status]++
-		return res, nil
-	}
-	if sa.IsDir() != sb.IsDir() {
+		ma = map[string]entry{"": {size: sizeA}}
+		mb = map[string]entry{"": {size: sizeB}}
+	case dirA != dirB:
 		return nil, fmt.Errorf("no se puede comparar un directorio con un archivo")
+	default:
+		var errA, errB error
+		var wa, wb []string
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); ma, errA = sa.List(excludes, &wa) }()
+		go func() { defer wg.Done(); mb, errB = sb.List(excludes, &wb) }()
+		wg.Wait()
+		if errA != nil {
+			return nil, fmt.Errorf("A: %w", errA)
+		}
+		if errB != nil {
+			return nil, fmt.Errorf("B: %w", errB)
+		}
+		res.Warnings = append(append(res.Warnings, wa...), wb...)
 	}
 
-	ma := walk(a, excludes, &res.Warnings)
-	mb := walk(b, excludes, &res.Warnings)
+	res.Items = compareEntries(sa, sb, ma, mb)
+	if res.FileMode {
+		it := &res.Items[0]
+		it.Path = baseName(a)
+		if baseName(a) != baseName(b) {
+			it.Path = baseName(a) + " ↔ " + baseName(b)
+		}
+	}
+	for _, it := range res.Items {
+		res.Counts[it.Status]++
+	}
+	return res, nil
+}
+
+func compareEntries(sa, sb Side, ma, mb map[string]entry) []Item {
 	set := map[string]struct{}{}
 	for k := range ma {
 		set[k] = struct{}{}
@@ -76,134 +92,75 @@ func Compare(a, b string, excludes []string) (*Result, error) {
 	}
 	sort.Strings(keys)
 
-	for _, k := range keys {
+	items := make([]Item, len(keys))
+	var needHash []string // mismo tamaño en ambos lados: hay que comparar contenido
+	idx := map[string]int{}
+	for i, k := range keys {
 		ea, inA := ma[k]
 		eb, inB := mb[k]
-		it := Item{Path: filepath.ToSlash(k)}
+		it := Item{Path: k, SizeA: ea.size, SizeB: eb.size}
 		switch {
 		case inA && !inB:
-			it.Status, it.SizeA = "onlyA", ea.size
+			it.Status = "onlyA"
 		case !inA && inB:
-			it.Status, it.SizeB = "onlyB", eb.size
+			it.Status = "onlyB"
+		case ea.symlink || eb.symlink:
+			switch {
+			case ea.symlink != eb.symlink:
+				it.Status, it.Note = "diff", "uno es enlace simbólico y el otro no"
+			case ea.link != eb.link:
+				it.Status, it.Note = "diff", fmt.Sprintf("enlace apunta a %q vs %q", ea.link, eb.link)
+			default:
+				it.Status = "same"
+			}
+		case ea.size != eb.size:
+			it.Status, it.Note = "diff", fmt.Sprintf("tamaño %d vs %d", ea.size, eb.size)
 		default:
-			it.SizeA, it.SizeB = ea.size, eb.size
-			classify(&it, ea, eb)
+			needHash = append(needHash, k)
+			idx[k] = i
 		}
-		res.Items = append(res.Items, it)
-		res.Counts[it.Status]++
+		items[i] = it
 	}
-	return res, nil
-}
-
-func classify(it *Item, a, b entry) {
-	eq, why, err := equal(a, b)
-	switch {
-	case err != nil:
-		it.Status, it.Note = "error", err.Error()
-	case eq:
-		it.Status = "same"
-	default:
-		it.Status, it.Note = "diff", why
+	if len(needHash) == 0 {
+		return items
 	}
-}
 
-// walk devuelve un mapa ruta-relativa -> entry para todo lo que no sea directorio.
-func walk(root string, excludes []string, warnings *[]string) map[string]entry {
-	root = filepath.Clean(root)
-	out := map[string]entry{}
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			*warnings = append(*warnings, err.Error())
-			if d != nil && d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
+	var ha, hb map[string]string
+	var errA, errB error
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); ha, errA = sa.Hash(needHash) }()
+	go func() { defer wg.Done(); hb, errB = sb.Hash(needHash) }()
+	wg.Wait()
+	for _, k := range needHash {
+		it := &items[idx[k]]
+		switch {
+		case errA != nil:
+			it.Status, it.Note = "error", "A: "+errA.Error()
+		case errB != nil:
+			it.Status, it.Note = "error", "B: "+errB.Error()
+		case ha[k] == "" || hb[k] == "":
+			it.Status, it.Note = "error", "sin permiso de lectura (o no se pudo leer) en uno de los lados"
+		case ha[k] == hb[k]:
+			it.Status = "same"
+		default:
+			it.Status, it.Note = "diff", "contenido distinto"
 		}
-		rel, _ := filepath.Rel(root, p)
-		if rel == "." {
-			return nil
-		}
-		if excluded(rel, excludes) {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if d.IsDir() {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			*warnings = append(*warnings, err.Error())
-			return nil
-		}
-		out[rel] = entry{path: p, mode: info.Mode(), size: info.Size()}
-		return nil
-	})
-	return out
+	}
+	return items
 }
 
 func excluded(rel string, patterns []string) bool {
 	for _, pat := range patterns {
-		if ok, _ := filepath.Match(pat, filepath.Base(rel)); ok {
+		if ok, _ := matchGlob(pat, baseOf(rel)); ok {
 			return true
 		}
-		if ok, _ := filepath.Match(pat, rel); ok {
+		if ok, _ := matchGlob(pat, rel); ok {
 			return true
 		}
 	}
 	return false
 }
 
-// equal compara dos entradas; devuelve el motivo si difieren.
-func equal(a, b entry) (bool, string, error) {
-	aLink := a.mode&fs.ModeSymlink != 0
-	bLink := b.mode&fs.ModeSymlink != 0
-	if aLink || bLink {
-		if aLink != bLink {
-			return false, "uno es enlace simbólico y el otro no", nil
-		}
-		ta, err := os.Readlink(a.path)
-		if err != nil {
-			return false, "", err
-		}
-		tb, err := os.Readlink(b.path)
-		if err != nil {
-			return false, "", err
-		}
-		if ta != tb {
-			return false, fmt.Sprintf("enlace apunta a %q vs %q", ta, tb), nil
-		}
-		return true, "", nil
-	}
-	if a.size != b.size {
-		return false, fmt.Sprintf("tamaño %d vs %d", a.size, b.size), nil
-	}
-	ha, err := hash(a.path)
-	if err != nil {
-		return false, "", err
-	}
-	hb, err := hash(b.path)
-	if err != nil {
-		return false, "", err
-	}
-	if ha != hb {
-		return false, "contenido distinto", nil
-	}
-	return true, "", nil
-}
-
-func hash(path string) ([sha256.Size]byte, error) {
-	var sum [sha256.Size]byte
-	f, err := os.Open(path)
-	if err != nil {
-		return sum, err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return sum, err
-	}
-	copy(sum[:], h.Sum(nil))
-	return sum, nil
-}
+func matchGlob(pat, name string) (bool, error) { return filepath.Match(pat, name) }
+func baseOf(rel string) string                 { return path.Base(filepath.ToSlash(rel)) }

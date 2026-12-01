@@ -54,6 +54,9 @@ func within(root, p string) bool {
 // la raíz debe haber sido comparada, la ruta relativa no puede salirse de ella
 // (ni vía "..", ni vía enlaces simbólicos) y el destino no puede ser un enlace.
 func (s *server) target(a, b, rel string, fileMode bool, side string) (string, error) {
+	if isRemoteSpec(a) || isRemoteSpec(b) {
+		return "", fmt.Errorf("la edición no está disponible con rutas remotas (SSH)")
+	}
 	root := a
 	if side == "b" {
 		root = b
@@ -196,7 +199,7 @@ func (s *server) editGuard(h func(w http.ResponseWriter, req *editReq)) http.Han
 }
 
 func (s *server) apiConfig(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"edit": s.edit, "public": s.public})
+	writeJSON(w, map[string]any{"edit": s.edit, "public": s.public, "ssh": true, "sudo": useSudo})
 }
 
 // apiFile devuelve el contenido de un lado para abrirlo en el editor.

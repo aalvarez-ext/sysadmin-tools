@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"strings"
 )
 
@@ -21,15 +20,7 @@ type op struct {
 
 // textDiff devuelve un diff estilo unified entre dos archivos, con cada línea
 // prefijada con indent. Si son binarios o demasiado grandes, devuelve un aviso.
-func textDiff(pathA, pathB, indent string) string {
-	da, err := os.ReadFile(pathA)
-	if err != nil {
-		return indent + "(no se pudo leer A: " + err.Error() + ")\n"
-	}
-	db, err := os.ReadFile(pathB)
-	if err != nil {
-		return indent + "(no se pudo leer B: " + err.Error() + ")\n"
-	}
+func textDiff(da, db []byte, indent string) string {
 	if bytes.IndexByte(da, 0) >= 0 || bytes.IndexByte(db, 0) >= 0 {
 		return indent + "(archivo binario, sin diff de texto)\n"
 	}

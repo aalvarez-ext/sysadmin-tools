@@ -252,6 +252,7 @@ tr:hover .act, tr.cur .act { opacity: 1; }
 #fmode .m-edit { color: var(--mod-fg); display: inline-flex; align-items: center; gap: 6px; }
 #fmode .m-ro { color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
 #fmode .ic { width: 12px; height: 12px; }
+#fmode .m-sudo { color: var(--accent); display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; }
 #toast { position: fixed; left: 50%; bottom: 44px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 60; display: flex; align-items: center; gap: 14px;
   background: var(--bg2); border: 1px solid var(--accent2); color: var(--fg); padding: 8px 14px; box-shadow: 0 0 24px rgba(62,232,196,.3); transition: opacity .2s, transform .2s; max-width: min(720px, 92vw);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
@@ -263,8 +264,8 @@ tr:hover .act, tr.cur .act { opacity: 1; }
 <body>
 <div id="top">
   <span class="brand"><span class="logo" data-ic="logo"></span>DIRDIFF<small>// UNIDAD 01</small></span>
-  <div class="pathbox"><label>A</label><input type="text" id="pa" placeholder="Directorio o archivo A" spellcheck="false"><button data-pick="pa" title="Examinar" aria-label="Examinar A" data-ic="folderOpen"></button></div>
-  <div class="pathbox"><label>B</label><input type="text" id="pb" placeholder="Directorio o archivo B" spellcheck="false"><button data-pick="pb" title="Examinar" aria-label="Examinar B" data-ic="folderOpen"></button></div>
+  <div class="pathbox"><label>A</label><input type="text" id="pa" placeholder="Directorio, archivo o usuario@host:/ruta" spellcheck="false"><button data-pick="pa" title="Examinar" aria-label="Examinar A" data-ic="folderOpen"></button></div>
+  <div class="pathbox"><label>B</label><input type="text" id="pb" placeholder="Directorio, archivo o usuario@host:/ruta" spellcheck="false"><button data-pick="pb" title="Examinar" aria-label="Examinar B" data-ic="folderOpen"></button></div>
   <input type="text" id="excl" placeholder="Excluir: *.log, .git" spellcheck="false" title="Patrones glob separados por coma">
   <button class="primary" id="go"><span data-ic="scan"></span>Comparar</button>
   <button id="swap" title="Intercambiar A y B" aria-label="Intercambiar" data-ic="swap"></button>
@@ -354,7 +355,7 @@ async function api(path, params) {
 const S = {
   a: "", b: "", excl: [], result: null, filter: "all", search: "", selected: null,
   view: localStorage.getItem("dd-view") || "split", collapsed: new Set(), expandedFolds: new Set(),
-  rows: null, diff: null, curChange: -1, edit: false,
+  rows: null, diff: null, curChange: -1, edit: false, sudo: false, remote: false,
 };
 
 /* ---------- tema ---------- */
@@ -385,11 +386,13 @@ async function compare(keep) {
     S.a = $("pa").value.trim(); S.b = $("pb").value.trim();
     S.excl = $("excl").value.split(",").map((x) => x.trim()).filter(Boolean);
     if (!S.a || !S.b) { alert("Indica las dos rutas."); return; }
-    $("tree").innerHTML = '<div class="empty-msg">Comparando…</div>';
+    const rem = /^([\w.-]+@)?[A-Za-z0-9][\w.-]+:/.test(S.a) || /^([\w.-]+@)?[A-Za-z0-9][\w.-]+:/.test(S.b);
+    $("tree").innerHTML = '<div class="empty-msg">Comparando…' + (rem && S.sudo ? "<br><small>Si es la primera vez, revisa la terminal: puede pedir la contraseña de sudo.</small>" : "") + "</div>";
   }
   $("go").disabled = true; document.body.classList.add("busy");
   try {
     S.result = await api("compare", { a: S.a, b: S.b, x: S.excl });
+    S.remote = !!S.result.remote;
     if (!keep) {
       S.selected = null; S.collapsed = new Set();
       initCollapsed();
@@ -728,7 +731,7 @@ function toast(msg, o) {
 }
 
 function actHTML(blk) {
-  if (!S.edit || !S.diff || S.diff.shaA === undefined) return "";
+  if (!S.edit || S.remote || !S.diff || S.diff.shaA === undefined) return "";
   return `<span class="act"><button data-dir="toA" data-blk="${blk}" title="Aplicar este bloque a A (copiar desde B)">${ICON.arrowL}A</button><button data-dir="toB" data-blk="${blk}" title="Aplicar este bloque a B (copiar desde A)">B${ICON.arrowR}</button></span>`;
 }
 
@@ -753,8 +756,8 @@ async function copyFile(dir) {
 
 function updateEditButtons(it) {
   const hasA = it.status !== "onlyB", hasB = it.status !== "onlyA";
-  const t = S.edit ? null : "Solo lectura: inicia dirdiff con -edit para habilitar la edición";
-  const set = (id, on, title) => { const b = $(id); b.disabled = !S.edit || !on; if (t) b.title = t; else b.title = title; };
+  const t = !S.edit ? "Solo lectura: inicia dirdiff con -edit para habilitar la edición" : S.remote ? "La edición no está disponible con rutas remotas (SSH)" : null;
+  const set = (id, on, title) => { const b = $(id); b.disabled = !S.edit || S.remote || !on; if (t) b.title = t; else b.title = title; };
   set("cpAB", hasA && it.status !== "same", "Copiar el archivo completo de A a B");
   set("cpBA", hasB && it.status !== "same", "Copiar el archivo completo de B a A");
   set("edA", hasA, "Editar el archivo en A");
@@ -805,8 +808,9 @@ $("pbody").addEventListener("click", (e) => {
 });
 
 api("config").then((c) => {
-  S.edit = !!c.edit;
-  $("fmode").innerHTML = S.edit ? '<span class="m-edit"><i class="led l-diff pulse"></i>EDICIÓN ACTIVA</span>' : `<span class="m-ro">${ICON.lock}SOLO LECTURA</span>`;
+  S.edit = !!c.edit; S.sudo = !!c.sudo;
+  $("fmode").innerHTML = (S.edit ? '<span class="m-edit"><i class="led l-diff pulse"></i>EDICIÓN ACTIVA</span>' : `<span class="m-ro">${ICON.lock}SOLO LECTURA</span>`) +
+    (S.sudo ? ' <span class="m-sudo"><i class="led l-changes"></i>SUDO REMOTO</span>' : "");
   if (S.selected) { updateEditButtons(S.selected); if (S.diff && !editing) renderDiff(); }
 }).catch(() => {});
 

@@ -30,6 +30,7 @@ func main() {
 	port := flag.Int("port", 0, "puerto de la interfaz (0 = automático)")
 	listen := flag.String("listen", "0.0.0.0", "dirección en la que escucha (0.0.0.0 = todas las interfaces, accesible por la IP de la máquina)")
 	local := flag.Bool("local", false, "escuchar solo en 127.0.0.1 (no accesible desde la red)")
+	sudo := flag.Bool("sudo", false, "en rutas remotas (SSH) leer con sudo, para archivos root:root; pide la contraseña en esta terminal")
 	edit := flag.Bool("edit", false, "permitir editar/copiar/aplicar cambios a archivos desde la interfaz (con respaldo y deshacer)")
 	noOpen := flag.Bool("no-open", false, "no abrir el navegador automáticamente")
 	flag.Usage = func() {
@@ -38,6 +39,7 @@ func main() {
 	}
 	flag.Parse()
 
+	useSudo = *sudo
 	if flag.NArg() != 0 && flag.NArg() != 2 {
 		flag.Usage()
 		os.Exit(2)
@@ -64,6 +66,9 @@ func main() {
 }
 
 func absPath(p string) string {
+	if isRemoteSpec(p) {
+		return p
+	}
 	if abs, err := filepath.Abs(p); err == nil {
 		return abs
 	}
@@ -82,9 +87,9 @@ func runText(a, b string, excludes []string, showSame, showDiff bool) int {
 		fmt.Fprintln(os.Stderr, "aviso:", w)
 	}
 	for _, it := range res.Items {
-		pa, pb := filepath.Join(a, it.Path), filepath.Join(b, it.Path)
+		rel := it.Path
 		if res.FileMode {
-			pa, pb = a, b
+			rel = ""
 		}
 		switch it.Status {
 		case "onlyA":
@@ -100,12 +105,18 @@ func runText(a, b string, excludes []string, showSame, showDiff bool) int {
 		default:
 			fmt.Printf("~ distinto:  %s (%s)\n", it.Path, it.Note)
 			if showDiff {
-				fmt.Print(textDiff(pa, pb, "    "))
+				da, _ := ParseSide(a).Read(rel, maxDiffBytes)
+				db, _ := ParseSide(b).Read(rel, maxDiffBytes)
+				fmt.Print(textDiff(da, db, "    "))
 			}
 		}
 	}
 	c := res.Counts
-	fmt.Printf("\nResumen: %d solo en A, %d solo en B, %d distintos, %d iguales\n", c["onlyA"], c["onlyB"], c["diff"], c["same"])
+	fmt.Printf("\nResumen: %d solo en A, %d solo en B, %d distintos, %d iguales", c["onlyA"], c["onlyB"], c["diff"], c["same"])
+	if c["error"] > 0 {
+		fmt.Printf(", %d con error", c["error"])
+	}
+	fmt.Println()
 	if c["onlyA"]+c["onlyB"]+c["diff"]+c["error"] > 0 {
 		return 1
 	}

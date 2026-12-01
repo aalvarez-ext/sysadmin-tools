@@ -11,11 +11,14 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
+	"path"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 )
 
 //go:embed web/index.html
@@ -109,6 +112,9 @@ func serve(listen string, port int, open, edit bool, a, b string, excludes []str
 		fmt.Println(msg)
 	}
 	fmt.Println("Ctrl+C para salir.")
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	go func() { <-sig; cleanupSSH(); os.Exit(0) }()
 	if open {
 		openBrowser(url)
 	}
@@ -203,18 +209,23 @@ type diffResp struct {
 
 func (s *server) apiDiff(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	pa, pb := q.Get("a"), q.Get("b")
-	if rel := q.Get("path"); rel != "" && !q.Has("file") {
-		clean := filepath.Clean(filepath.FromSlash(rel))
-		if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+	rel := ""
+	if p := q.Get("path"); p != "" && !q.Has("file") {
+		clean := path.Clean(filepath.ToSlash(p))
+		if path.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") {
 			fail(w, http.StatusBadRequest, fmt.Errorf("ruta inválida"))
 			return
 		}
-		pa, pb = filepath.Join(pa, clean), filepath.Join(pb, clean)
+		rel = clean
 	}
 	var resp diffResp
-	da, errA := readLimited(pa)
-	db, errB := readLimited(pb)
+	var da, db []byte
+	var errA, errB error
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); da, errA = ParseSide(q.Get("a")).Read(rel, maxDiffBytes) }()
+	go func() { defer wg.Done(); db, errB = ParseSide(q.Get("b")).Read(rel, maxDiffBytes) }()
+	wg.Wait()
 	resp.MissingA, resp.MissingB = os.IsNotExist(errA), os.IsNotExist(errB)
 	for _, e := range []error{errA, errB} {
 		if e == errTooBig {
@@ -325,6 +336,15 @@ type lsResp struct {
 // apiLs lista un directorio para el selector de rutas de la interfaz.
 func (s *server) apiLs(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Query().Get("path")
+	if t, rp, ok := parseRemote(p); ok {
+		resp, err := (&remoteSide{target: t, path: rp}).Browse()
+		if err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, resp)
+		return
+	}
 	if p == "" {
 		p, _ = os.UserHomeDir()
 	}
