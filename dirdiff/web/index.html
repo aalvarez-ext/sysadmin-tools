@@ -238,15 +238,29 @@ tr:hover .act, tr.cur .act { opacity: 1; }
 #editseg button[data-ic] { padding: 4px 9px; }
 #editseg button:not(:disabled):hover { border-color: var(--accent2); }
 .editor { display: flex; flex-direction: column; height: 100%; }
-.ebar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg2); }
+.ebar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg2); }
+.ebar button { flex: none; white-space: nowrap; }
 .ebar b { color: var(--mod-fg); text-transform: uppercase; letter-spacing: .08em; }
-.epath { color: var(--muted); font-size: 12px; word-break: break-all; }
+.epath { color: var(--muted); font-size: 12px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 #edirty { color: var(--mod-fg); font-size: 12px; }
-.ebar button.primary { display: inline-flex; align-items: center; gap: 6px; }
-#eta { flex: 1; width: 100%; resize: none; border: 0; outline: none; background: rgba(0,0,0,.28); color: var(--fg); font: 12.5px/20px var(--mono); padding: 10px 14px; tab-size: 4; white-space: pre; overflow: auto; }
-:root[data-theme="light"] #eta { background: var(--bg); }
-#eta:focus { box-shadow: inset 0 0 0 1px var(--accent2), inset 0 0 22px rgba(62,232,196,.08); }
-.ehint { padding: 4px 12px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); background: var(--bg2); }
+.ebar button { display: inline-flex; align-items: center; gap: 6px; }
+.ebar button .ic { width: 14px; height: 14px; }
+.ewrap { flex: 1; display: flex; min-height: 0; background: rgba(0,0,0,.28); }
+:root[data-theme="light"] .ewrap { background: var(--bg); }
+.egut { flex: none; overflow: hidden; padding: 10px 8px 10px 10px; text-align: right; color: var(--muted); font: 12.5px/20px var(--mono); white-space: pre; border-right: 1px solid var(--border); background: rgba(0,0,0,.2); user-select: none; box-sizing: content-box; }
+.egut b { display: inline-block; width: 100%; font-weight: 400; margin-right: -8px; padding-right: 6px; border-right: 2px solid transparent; }
+.egut b.m { color: var(--mod-fg); border-right-color: var(--mod-fg); }
+.egut b.a { color: var(--add-fg); border-right-color: var(--add-fg); }
+.egut b.d { color: var(--del-fg); border-right-color: var(--del-fg); }
+.earea { position: relative; flex: 1; min-width: 0; }
+.ehl { position: absolute; left: 0; right: 0; top: 0; height: 20px; background: rgba(163,92,255,.14); border-top: 1px solid rgba(163,92,255,.25); border-bottom: 1px solid rgba(163,92,255,.25); pointer-events: none; }
+#eta { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: none; background: transparent; color: var(--fg); font: 12.5px/20px var(--mono); padding: 10px 14px; tab-size: 4; white-space: pre; overflow: auto; caret-color: var(--neon); }
+.earea:focus-within { box-shadow: inset 0 0 0 1px var(--accent2), inset 0 0 22px rgba(62,232,196,.08); }
+.estat { display: flex; align-items: center; gap: 16px; padding: 4px 12px; font-size: 11.5px; color: var(--muted); border-top: 1px solid var(--border); background: var(--bg2); flex-wrap: wrap; }
+.estat b { color: var(--accent2); font-weight: 700; }
+.estat .mod { color: var(--mod-fg); }
+.estat .sp { flex: 1; }
+.estat .khint { font-size: 11px; }
 #fmode { font-weight: 700; letter-spacing: .1em; }
 #fmode .m-edit { color: var(--mod-fg); display: inline-flex; align-items: center; gap: 6px; }
 #fmode .m-ro { color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
@@ -541,6 +555,11 @@ function renderTree() {
 
 /* ---------- diff ---------- */
 async function select(it) {
+  if (editing) {
+    if (edDirty() && !confirm("Hay cambios sin guardar en el editor. ¿Descartarlos?")) return;
+    const saved = editing.saved; editing = null;
+    if (saved) setTimeout(() => compare(true), 0);
+  }
   S.selected = it; S.expandedFolds = new Set(); S.curChange = -1;
   document.querySelectorAll("#tree .node.sel").forEach((e) => e.classList.remove("sel"));
   document.querySelectorAll("#tree .node").forEach((e) => { if (e.dataset.path === it.path) { e.classList.add("sel"); e.scrollIntoView({ block: "nearest" }); } });
@@ -794,38 +813,175 @@ function updateEditButtons(it) {
 }
 
 let editing = null;
+const ED_LH = 20, ED_PAD = 10; // alto de línea y relleno superior del editor (px)
+
+const edDirty = () => !!(editing && $("eta") && $("eta").value !== editing.orig);
+
+function edDetectIndent(text) {
+  const lines = text.split("\n", 400);
+  let tabs = 0, spaces = 0;
+  for (const l of lines) { if (l[0] === "\t") tabs++; else if (/^ {2,}\S/.test(l)) spaces++; }
+  return tabs > spaces ? "\t" : "    ";
+}
+
+// Marcas de línea respecto al original: modificada (m), añadida (a) y borrado justo antes (d).
+function edLineMarks(orig, cur) {
+  const mod = new Set(), add = new Set(), del = new Set();
+  let pre = 0;
+  while (pre < orig.length && pre < cur.length && orig[pre] === cur[pre]) pre++;
+  let suf = 0;
+  while (suf < orig.length - pre && suf < cur.length - pre && orig[orig.length - 1 - suf] === cur[cur.length - 1 - suf]) suf++;
+  const A = orig.slice(pre, orig.length - suf), B = cur.slice(pre, cur.length - suf);
+  const n = A.length, m = B.length;
+  if (!n && !m) return { mod, add, del };
+  if ((n + 1) * (m + 1) > 4000000) { for (let j = 0; j < m; j++) mod.add(pre + j); return { mod, add, del }; }
+  const w = m + 1, dp = new Uint16Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    dp[i * w + j] = A[i] === B[j] ? dp[(i + 1) * w + j + 1] + 1 : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+  let i = 0, j = 0, dels = 0, adds = [];
+  const flush = () => {
+    if (adds.length) adds.forEach((x) => (dels > 0 ? mod : add).add(x));
+    else if (dels > 0) del.add(Math.min(pre + j, cur.length - 1));
+    dels = 0; adds = [];
+  };
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { flush(); i++; j++; }
+    else if (i < n && (j === m || dp[(i + 1) * w + j] >= dp[i * w + j + 1])) { dels++; i++; }
+    else { adds.push(pre + j); j++; }
+  }
+  flush();
+  return { mod, add, del };
+}
+
+// Redibuja la columna de números de línea (con marcas de cambio) y el estado.
+function edRefresh() {
+  if (!editing) return;
+  const ta = $("eta"), lines = ta.value.split("\n"), n = lines.length;
+  const marks = edLineMarks(editing.origLines, lines);
+  const ch = Math.max(3, String(n).length);
+  let h = "";
+  for (let i = 0; i < n; i++) {
+    const num = String(i + 1).padStart(ch, " ");
+    const c = marks.add.has(i) ? "a" : marks.mod.has(i) ? "m" : marks.del.has(i) ? "d" : "";
+    h += (c ? `<b class="${c}">${num}</b>` : num) + (i < n - 1 ? "\n" : "");
+  }
+  const g = $("egut"); g.innerHTML = h; g.style.width = ch + 3 + "ch"; g.scrollTop = ta.scrollTop;
+  editing.nLines = n; editing.nMod = marks.mod.size + marks.add.size + marks.del.size;
+  $("edirty").textContent = edDirty() ? "● sin guardar" : "";
+  edCursor();
+}
+
+function edCursor() {
+  if (!editing || !$("eta")) return;
+  const ta = $("eta"), v = ta.value, pos = ta.selectionStart;
+  const before = v.slice(0, pos);
+  const ln = (before.match(/\n/g) || []).length + 1, col = pos - before.lastIndexOf("\n");
+  const sel = ta.selectionEnd - ta.selectionStart;
+  $("ehl").style.transform = `translateY(${ED_PAD + (ln - 1) * ED_LH - ta.scrollTop}px)`;
+  const g = $("egut"); if (g.scrollTop !== ta.scrollTop) g.scrollTop = ta.scrollTop;
+  $("estat").innerHTML = `<span>Ln <b>${ln}</b>, Col <b>${col}</b>${sel ? ` · ${sel} seleccionados` : ""}</span>` +
+    `<span>${editing.nLines} líneas</span><span>${editing.crlf ? "CRLF" : "LF"}</span>` +
+    `<span class="${editing.nMod ? "mod" : ""}">${editing.nMod ? editing.nMod + " líneas cambiadas" : "sin cambios"}</span>` +
+    `<span class="sp"></span><span class="khint"><kbd>Ctrl</kbd>+<kbd>S</kbd> guardar · <kbd>Ctrl</kbd>+<kbd>G</kbd> ir a línea · <kbd>Ctrl</kbd>+<kbd>/</kbd> comentar · <kbd>Tab</kbd> sangrar · <kbd>Esc</kbd> cerrar</span>`;
+}
+
+// Inserta texto conservando el historial de deshacer (Ctrl+Z) del navegador.
+function edInsert(text) {
+  const ta = $("eta");
+  if (!document.execCommand("insertText", false, text)) {
+    ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, "end");
+    ta.dispatchEvent(new Event("input"));
+  }
+}
+
+// Rango de líneas completas que cubre la selección.
+function edBlock() {
+  const ta = $("eta"), v = ta.value, s = ta.selectionStart, e = ta.selectionEnd;
+  const ls = v.lastIndexOf("\n", s - 1) + 1;
+  let le = v.indexOf("\n", e > s && v[e - 1] === "\n" ? e - 1 : e);
+  if (le < 0) le = v.length;
+  return [ls, le];
+}
+function edReplaceBlock(fn) {
+  const ta = $("eta"), [ls, le] = edBlock();
+  const nb = fn(ta.value.slice(ls, le).split("\n")).join("\n");
+  ta.setSelectionRange(ls, le); edInsert(nb); ta.setSelectionRange(ls, ls + nb.length);
+}
+function edIndent(out) {
+  const ta = $("eta"), u = editing.indent;
+  if (!out && ta.selectionStart === ta.selectionEnd) { edInsert(u); return; }
+  edReplaceBlock((ls) => ls.map((l) => out ? (l.startsWith(u) ? l.slice(u.length) : l.replace(/^ {1,4}|^\t/, "")) : (l.length ? u + l : l)));
+}
+function edToggleComment() {
+  const ta = $("eta"), [ls, le] = edBlock();
+  const lines = ta.value.slice(ls, le).split("\n").filter((l) => l.trim());
+  const allCommented = lines.length > 0 && lines.every((l) => /^\s*#/.test(l));
+  edReplaceBlock((arr) => arr.map((l) => !l.trim() ? l : allCommented ? l.replace(/^(\s*)# ?/, "$1") : l.replace(/^(\s*)/, "$1# ")));
+}
+function edGoto() {
+  const ta = $("eta"), n = editing.nLines;
+  const r = prompt(`Ir a la línea (1-${n}):`);
+  if (r === null) return;
+  const ln = Math.max(1, Math.min(n, parseInt(r, 10) || 1));
+  let pos = 0;
+  for (let i = 1; i < ln; i++) pos = ta.value.indexOf("\n", pos) + 1;
+  ta.focus(); ta.setSelectionRange(pos, pos);
+  ta.scrollTop = Math.max(0, (ln - 1) * ED_LH - ta.clientHeight / 2);
+  edCursor();
+}
+
 async function openEditor(side) {
   const it = S.selected, label = side.toUpperCase();
   try {
     const f = await api("file", { a: S.a, b: S.b, path: it.path, side, ...(S.result.fileMode ? { file: "1" } : {}) });
-    editing = { side, sha: f.sha, crlf: f.crlf, orig: f.content };
-    $("pbody").innerHTML = `<div class="editor"><div class="ebar"><b>Editando ${label}</b><span class="epath">${esc(f.path)}</span><span class="sp"></span><span id="edirty"></span>
-      <button id="ecancel">Cancelar</button><button class="primary" id="esave">${ICON.save}Guardar</button></div>
-      <textarea id="eta" spellcheck="false" wrap="off"></textarea>
-      <div class="ehint">Ctrl+S guardar · Esc cancelar · se crea un respaldo antes de escribir${f.crlf ? " · se conservan los saltos CRLF" : ""}</div></div>`;
-    const ta = $("eta"); ta.value = f.content; ta.focus();
-    ta.oninput = () => { $("edirty").textContent = ta.value !== editing.orig ? "● sin guardar" : ""; };
-    $("ecancel").onclick = closeEditor; $("esave").onclick = saveEditor;
-    ta.onkeydown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveEditor(); }
-      else if (e.key === "Escape") closeEditor();
-    };
+    editing = { side, sha: f.sha, crlf: f.crlf, orig: f.content, origLines: f.content.split("\n"), indent: edDetectIndent(f.content), nLines: 0, nMod: 0, saved: false, timer: null };
+    $("pbody").innerHTML = `<div class="editor"><div class="ebar"><b>Editando ${label}</b><span class="epath" title="${esc(f.path)}"><bdi>${esc(f.path)}</bdi></span><span id="edirty"></span>
+      <button id="egoto" title="Ir a una línea (Ctrl+G)">Ir a línea</button>
+      <button id="ecancel">Cerrar</button><button id="esave" title="Guardar y seguir editando (Ctrl+S)">${ICON.save}Guardar</button><button class="primary" id="esaveclose">Guardar y cerrar</button></div>
+      <div class="ewrap"><div class="egut" id="egut"></div><div class="earea"><div class="ehl" id="ehl"></div><textarea id="eta" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off"></textarea></div></div>
+      <div class="estat" id="estat"></div></div>`;
+    const ta = $("eta"); ta.value = f.content;
+    const later = () => { clearTimeout(editing.timer); editing.timer = setTimeout(edRefresh, 90); };
+    ta.addEventListener("input", () => { $("edirty").textContent = edDirty() ? "● sin guardar" : ""; edCursor(); later(); });
+    ta.addEventListener("scroll", edCursor);
+    for (const ev of ["keyup", "click", "focus", "select"]) ta.addEventListener(ev, edCursor);
+    $("ecancel").onclick = closeEditor; $("esave").onclick = () => saveEditor(false); $("esaveclose").onclick = () => saveEditor(true);
+    $("egoto").onclick = edGoto;
+    ta.addEventListener("keydown", (e) => {
+      const mod = e.ctrlKey || e.metaKey, k = e.key;
+      if (mod && k.toLowerCase() === "s") { e.preventDefault(); saveEditor(e.shiftKey); }
+      else if (k === "Escape") closeEditor();
+      else if (mod && k.toLowerCase() === "g") { e.preventDefault(); edGoto(); }
+      else if (mod && k === "/") { e.preventDefault(); edToggleComment(); }
+      else if (k === "Tab" && !mod && !e.altKey) { e.preventDefault(); edIndent(e.shiftKey); }
+      else if (k === "Enter" && !mod && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        const v = ta.value, s = ta.selectionStart, ls = v.lastIndexOf("\n", s - 1) + 1;
+        edInsert("\n" + (v.slice(ls, s).match(/^[ \t]*/) || [""])[0]);
+      }
+    });
+    edRefresh(); ta.focus(); ta.setSelectionRange(0, 0);
   } catch (e) { toast(e.message, { err: true }); }
 }
-function closeEditor() {
-  if (editing && $("eta") && $("eta").value !== editing.orig && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return;
+
+async function closeEditor() {
+  if (edDirty() && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return;
   editing = null;
-  select(S.selected);
+  await compare(true);
 }
-async function saveEditor() {
+
+async function saveEditor(close) {
   if (!editing) return;
+  const ta = $("eta"), val = ta.value;
   try {
-    const r = await post("save", { ...base(), side: editing.side, content: $("eta").value, crlf: editing.crlf, expect: editing.sha });
-    editing = null;
-    toast("Archivo guardado", { undo: r.backup });
-    await compare(true);
+    const r = await post("save", { ...base(), side: editing.side, content: val, crlf: editing.crlf, expect: editing.sha });
+    editing.sha = r.sha; editing.orig = val; editing.origLines = val.split("\n"); editing.saved = true;
+    if (close) { editing = null; toast("Archivo guardado", { undo: r.backup }); await compare(true); }
+    else { edRefresh(); toast("Guardado · respaldo " + r.backup); }
   } catch (e) { toast(e.message, { err: true }); }
 }
+
+window.addEventListener("beforeunload", (e) => { if (edDirty()) { e.preventDefault(); e.returnValue = ""; } });
 
 $("cpAB").onclick = () => copyFile("toB");
 $("cpBA").onclick = () => copyFile("toA");
@@ -880,7 +1036,7 @@ const HELP = {
       <li><b>↑ ↓</b> saltan entre los bloques de cambios.</li>
       <li><b>Lado a lado / Unificado</b> cambia la vista. Las zonas sin cambios están plegadas: haz clic para mostrarlas.</li>
       <li><b>A→B / B→A</b> copian el archivo completo de un lado al otro.</li>
-      <li><b>Editar A / B</b> abre un editor de texto (<kbd>Ctrl</kbd>+<kbd>S</kbd> guarda, <kbd>Esc</kbd> cancela).</li>
+      <li><b>Editar A / B</b> abre un editor con números de línea y marcas de lo que cambiaste. <kbd>Ctrl</kbd>+<kbd>S</kbd> guarda y sigue, <kbd>Ctrl</kbd>+<kbd>G</kbd> va a una línea, <kbd>Ctrl</kbd>+<kbd>/</kbd> comenta, <kbd>Tab</kbd> sangra y <kbd>Esc</kbd> cierra.</li>
       <li>En cada bloque, <b>← A</b> y <b>B →</b> aplican <i>solo ese bloque</i> hacia A o hacia B.</li>
     </ul>
     <p class="muted">Copiar, editar y aplicar requieren iniciar con <code>-edit</code> y rutas locales. Antes de escribir se guarda un respaldo y el aviso ofrece <b>Deshacer</b>.</p>` },

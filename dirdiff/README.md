@@ -59,6 +59,23 @@ Cualquier lado puede ser un servidor, con sintaxis scp: `[usuario@]host:/ruta` (
   simbólicos que salgan, y detecta si el archivo cambió en disco. Antes de escribir guarda un respaldo
   en `~/.dirdiff/backups/` (con botón Deshacer).
 
+## Editor integrado
+
+`Editar A/B` (con `-edit`) abre un editor con números de línea, resaltado de la línea actual y barra de estado
+(línea/columna, total de líneas, LF/CRLF). Marca en la columna de números las líneas que cambiaste
+(ámbar modificada, verde añadida, rojo borrado). Mantiene el historial de deshacer del navegador.
+
+| Atajo | Acción |
+|---|---|
+| `Ctrl+S` | Guardar y seguir editando (`Ctrl+Shift+S`: guardar y cerrar) |
+| `Ctrl+G` | Ir a una línea |
+| `Ctrl+/` | Comentar/descomentar las líneas seleccionadas con `#` |
+| `Tab` / `Shift+Tab` | Sangrar / quitar sangría (detecta tabs o 4 espacios) |
+| `Enter` | Conserva la sangría de la línea anterior |
+| `Esc` | Cerrar (pregunta si hay cambios sin guardar) |
+
+Si cambias de archivo con cambios sin guardar, pregunta antes de descartarlos.
+
 ## Atajos
 
 `j`/`k` archivo siguiente/anterior · `n`/`p` cambio siguiente/anterior · `Ctrl+S` guardar en el editor.

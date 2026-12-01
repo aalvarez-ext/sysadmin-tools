@@ -258,7 +258,7 @@ func (s *server) apiSave(w http.ResponseWriter, req *editReq) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, map[string]any{"ok": true, "backup": id})
+	writeJSON(w, map[string]any{"ok": true, "backup": id, "sha": shaHex([]byte(content))})
 }
 
 // applyBlock reconstruye el contenido del archivo destino aplicando solo el
