@@ -1,0 +1,11 @@
+# binarios y compilados
+dirdiff/dirdiff
+dirdiff/dist/
+*.pyc
+__pycache__/
+# nunca subir claves ni credenciales
+.env
+*.pem
+*.key
+id_*
+*.log

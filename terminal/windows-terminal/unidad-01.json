@@ -1,0 +1,45 @@
+{
+  "schemes": [
+    {
+      "name": "Unidad 01",
+      "background": "#1a1025",
+      "foreground": "#d7cbe8",
+      "cursorColor": "#8dff3a",
+      "selectionBackground": "#4a2d6e",
+      "black": "#1a1025",
+      "red": "#ff4f6d",
+      "green": "#8dff3a",
+      "yellow": "#ffb000",
+      "blue": "#7a8cff",
+      "purple": "#a35cff",
+      "cyan": "#3ee8c4",
+      "white": "#cfc3e3",
+      "brightBlack": "#5a4875",
+      "brightRed": "#ff7a8f",
+      "brightGreen": "#b6ff7a",
+      "brightYellow": "#ffc94d",
+      "brightBlue": "#a3b0ff",
+      "brightPurple": "#c79bff",
+      "brightCyan": "#7af5dc",
+      "brightWhite": "#ffffff"
+    }
+  ],
+  "profiles": {
+    "defaults": {
+      "bellStyle": "none",
+      "colorScheme": "Unidad 01",
+      "cursorShape": "bar",
+      "font": {
+        "face": "JetBrainsMono NFM",
+        "size": 11
+      },
+      "historySize": 20000,
+      "padding": "8, 6, 8, 6",
+      "opacity": 90,
+      "useAcrylic": true,
+      "unfocusedAppearance": {
+        "opacity": 80
+      }
+    }
+  }
+}
