@@ -34,7 +34,16 @@ func main() {
 	edit := flag.Bool("edit", false, "permitir editar/copiar/aplicar cambios a archivos desde la interfaz (con respaldo y deshacer)")
 	noOpen := flag.Bool("no-open", false, "no abrir el navegador automáticamente")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Uso: %s [opciones] [<A> <B>]\n", filepath.Base(os.Args[0]))
+		n := filepath.Base(os.Args[0])
+		fmt.Fprintf(os.Stderr, "Uso: %s [opciones] [<A> <B>]\n\n", n)
+		fmt.Fprintf(os.Stderr, "A y B: carpetas o archivos, locales o de un servidor por SSH (usuario@host:/ruta).\n\nEjemplos:\n")
+		fmt.Fprintf(os.Stderr, "  %s                                   abre la interfaz y eliges las rutas ahí\n", n)
+		fmt.Fprintf(os.Stderr, "  %s -local /etc/httpd ~/copia         solo accesible desde esta máquina\n", n)
+		fmt.Fprintf(os.Stderr, "  %s srv1:/etc/httpd srv2:/etc/httpd   compara dos servidores por SSH\n", n)
+		fmt.Fprintf(os.Stderr, "  %s -sudo srv1:/etc/httpd ~/copia     lee como root en el servidor (pide la contraseña aquí)\n", n)
+		fmt.Fprintf(os.Stderr, "  %s -edit -local A B                  permite aplicar cambios y editar archivos locales\n", n)
+		fmt.Fprintf(os.Stderr, "  %s -text -d A B                      salida en la terminal con diff línea a línea\n\n", n)
+		fmt.Fprintf(os.Stderr, "Por defecto escucha en la red (accesible por la IP de la máquina) y en solo lectura.\nLas opciones van ANTES de las rutas.\n\nOpciones:\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()

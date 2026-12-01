@@ -22,6 +22,12 @@ make build                    # o: make dist  (linux, windows, macOS)
 | `-no-open` | No abre el navegador |
 | `-text -d -s` | Modo terminal; `-d` diff línea a línea, `-s` muestra iguales |
 
+## Al arrancar
+
+La terminal imprime la URL y un resumen de la configuración activa, con el motivo de cada ajuste:
+acceso (red o `-local`), edición (solo lectura salvo `-edit`), SSH, sudo, rutas comparadas y exclusiones.
+`dirdiff -h` muestra ejemplos y todas las opciones (las opciones van antes de las rutas).
+
 ## Comparar por SSH
 
 Cualquier lado puede ser un servidor, con sintaxis scp: `[usuario@]host:/ruta` (local↔remoto o remoto↔remoto).

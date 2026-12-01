@@ -100,18 +100,7 @@ func serve(listen string, port int, open, edit bool, a, b string, excludes []str
 			url += "&x=" + queryEscape(x)
 		}
 	}
-	fmt.Println("dirdiff escuchando en", url)
-	if s.public {
-		fmt.Printf("⚠  Accesible desde la red (%s). Quien tenga esa URL puede leer los archivos que tu usuario puede leer; usa -local para restringirlo a esta máquina.\n", ln.Addr())
-	}
-	if edit {
-		msg := "✎  Edición HABILITADA: la interfaz puede modificar archivos (respaldos en ~/.dirdiff/backups, con deshacer)."
-		if s.public {
-			msg += "\n⚠  Y está accesible desde la red: considera usar -local."
-		}
-		fmt.Println(msg)
-	}
-	fmt.Println("Ctrl+C para salir.")
+	printBanner(bannerInfo{url: url, listen: ln.Addr().String(), public: s.public, edit: edit, sudo: useSudo, a: a, b: b, excludes: excludes})
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	go func() { <-sig; cleanupSSH(); os.Exit(0) }()
