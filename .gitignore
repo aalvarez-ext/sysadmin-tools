@@ -10,3 +10,4 @@ __pycache__/
 id_*
 *.log
 ssh-panel/s-go
+wsbench/wsbench

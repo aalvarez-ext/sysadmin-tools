@@ -7,6 +7,7 @@ Herramientas y configuración personal para el trabajo de sysadmin.
 | [`dirdiff/`](dirdiff/) | Comparador de directorios/archivos con interfaz web lado a lado y edición (Go) |
 | [`terminal/`](terminal/) | Kit de terminal: `instalar.sh`, guía PDF, dotfiles (bash, tmux, kitty, alacritty) y esquema de colores de Windows Terminal |
 | [`ssh-panel/`](ssh-panel/) | Panel de control SSH (`s-go`): servidores agrupados por IP, telemetría, acceso sin contraseña, ejecución multi-servidor (Go) |
+| [`wsbench/`](wsbench/) | Tiempos de respuesta de servicios HTTP/SOAP (wsinfocomsybase): interfaz web con gráficos en vivo, monitoreo, análisis del log del contenedor por SSH, historial y CSV (Go) |
 | [`grafana/`](grafana/) | Scripts de monitoreo y alertas de Grafana (Python/Bash) |
 
 ## Terminal
